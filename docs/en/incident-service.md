@@ -1,6 +1,6 @@
 # Incident service plan
 
-Status: **draft, 2026-11-24**. Nothing in this document is implemented. The open decisions in section 8 are taken one at a time, in order, before the related code is written, as was done for the Notification and gateway steps in [the decomposition plan](microservice-decomposition.md).
+Status: **plan agreed on 2026-11-26**; drafted 2026-11-24. Nothing in this document is implemented yet. The nine open decisions in section 8 were decided on 2026-11-26, each as recommended, in the same way as was done for the Notification and gateway steps in [the decomposition plan](microservice-decomposition.md).
 
 This replaces the Project/Task domain named in the decomposition plan (section 2 there). The business domain is now **incident management and on-call** in the style of PagerDuty: monitoring tools send alerts, alerts become incidents, incidents page the person on call, pages escalate until someone acknowledges, and a resolved incident ends in a postmortem. It was chosen over project/task because it has real rules (a state machine, timers, escalation, schedules), because it gives every planned piece of infrastructure a reason to exist (Notification, Kafka, Search, realtime), because the system can monitor itself as a demo, and because it has concrete AI use cases that can be evaluated (section 10).
 
@@ -379,11 +379,11 @@ Keep the current level and add what the new risks need: domain unit tests for th
 
 In this order. Each gets a "decided" line with the date, as in the decomposition plan.
 
-### 8.1 Where the Incident service gets the caller's role
+### 8.1 Where the Incident service gets the caller's role — decided (2026-11-26): as recommended
 
 Options and costs in section 3. **Recommendation: local copy fed by events through an outbox.**
 
-### 8.2 Broker for membership and incident events
+### 8.2 Broker for membership and incident events — decided (2026-11-26): as recommended
 
 | Option | For | Against |
 | --- | --- | --- |
@@ -392,15 +392,15 @@ Options and costs in section 3. **Recommendation: local copy fed by events throu
 
 **Recommendation: RabbitMQ now.** Kafka is reserved for the alert stream once ingest becomes asynchronous and several consumers read it (section 10), where replay is the actual need. Switching membership events later changes one producer and one consumer, and the snapshot endpoint stays useful as the reconciliation tool.
 
-### 8.3 Bootstrap of the read model
+### 8.3 Bootstrap of the read model — decided (2026-11-26): as recommended
 
 Snapshot endpoint (4.2); or operator discipline (start the Incident service before creating any organization), which breaks the first time the queue is deleted or the database reset; or Kafka (8.2). **Recommendation: the snapshot endpoint.** Small, the honest answer to "what if the consumer missed something", reused as-is if the broker changes.
 
-### 8.4 Protecting the internal endpoint
+### 8.4 Protecting the internal endpoint — decided (2026-11-26): as recommended
 
 Not routed by the gateway plus a static bearer token from the environment; or client-credentials tokens issued by Account, which makes Account an authorization server for services and is a topic on its own; or network only, which teaches nothing. **Recommendation: static token**, written down as a known gap.
 
-### 8.5 Timer mechanism for escalation
+### 8.5 Timer mechanism for escalation — decided (2026-11-26): as recommended
 
 | Option | For | Against |
 | --- | --- | --- |
@@ -410,19 +410,19 @@ Not routed by the gateway plus a static bearer token from the environment; or cl
 
 **Recommendation: the table and poller.** The fired-timer-re-checks-state rule is needed in every option; the table makes the pending timers inspectable and cancellable.
 
-### 8.6 Schedule overrides in v1
+### 8.6 Schedule overrides in v1 — decided (2026-11-26): as recommended
 
 An override ("Bob covers Alice from Friday 18:00 to Monday 09:00") is a second table and a precedence rule in the on-call function. **Recommendation: not in v1.** Add it as its own small step after step 7, once the rotation function has been exercised; nothing in the contracts changes.
 
-### 8.7 Ingest processing: synchronous now, asynchronous later
+### 8.7 Ingest processing: synchronous now, asynchronous later — decided (2026-11-26): as recommended
 
 v1 validates, stores the alert and updates the incident inside the request, holding the incident row lock, and answers `202`. Under an alert storm this serializes on the lock per `dedupKey`, which is also the correctness guarantee; different keys do not contend. **Recommendation: synchronous in v1**, with the `202` contract reserved so that the move to "validate, publish to Kafka, answer" (section 10) changes no client.
 
-### 8.8 Page link credential
+### 8.8 Page link credential — decided (2026-11-26): as recommended
 
 A random token stored hashed, valid until the incident is resolved or 24 hours, reusable (recommended); or a signed JWT in the URL, which needs a signing key in the Incident service and cannot be revoked when the incident resolves; or a strict one-time token, which breaks when a mail client prefetches the link. **Recommendation: hashed reusable token.** Acknowledge and resolve are idempotent, so reuse has no effect beyond the first click.
 
-### 8.9 Integration key storage
+### 8.9 Integration key storage — decided (2026-11-26): as recommended
 
 Hashed, shown once at creation, revocable (recommended, the pattern already used for refresh and one-time tokens); or stored in clear so the UI can show it again, which is what some products do and what a leaked database then exposes. **Recommendation: hashed.** Losing a key means creating a new integration; the monitoring tool is reconfigured, nothing else changes.
 
