@@ -20,6 +20,7 @@ import com.longdnh.onward.tenancy.application.exception.OwnerProtectedException;
 import com.longdnh.onward.tenancy.application.exception.RoleNotAssignableException;
 import com.longdnh.onward.tenancy.application.exception.TargetUserUnavailableException;
 import com.longdnh.onward.tenancy.application.dto.OwnershipTransferResult;
+import com.longdnh.onward.tenancy.application.port.MembershipEventPublisher;
 import com.longdnh.onward.tenancy.application.port.MembershipRepository;
 import com.longdnh.onward.tenancy.application.port.OrganizationRepository;
 import com.longdnh.onward.tenancy.application.port.UserAccountLookup;
@@ -37,6 +38,7 @@ public class MembershipService {
     private final OrganizationRepository organizationRepository;
     private final MembershipRepository membershipRepository;
     private final UserAccountLookup userAccountLookup;
+    private final MembershipEventPublisher events;
     private final OrganizationAccessService accessService;
     private final IdGenerator idGenerator;
     private final Clock clock;
@@ -87,10 +89,10 @@ public class MembershipService {
                 throw new MembershipAlreadyActiveException();
             }
             // One (organization, user) row for life: a removed member comes back by reactivating it.
-            return membershipRepository.update(current.reactivate(role, now));
+            return announce(membershipRepository.update(current.reactivate(role, now)));
         }
-        return membershipRepository.create(
-                Membership.create(idGenerator.generate(), organizationId, targetUserId, role, now));
+        return announce(membershipRepository.create(
+                Membership.create(idGenerator.generate(), organizationId, targetUserId, role, now)));
     }
 
     /** OWNER only, between ADMIN and MEMBER. The owner's own membership is off limits here. */
@@ -114,7 +116,7 @@ public class MembershipService {
         if (target.getRole() == newRole) {
             return target; // idempotent: nothing to write
         }
-        return membershipRepository.update(target.changeRole(newRole, clock.instant()));
+        return announce(membershipRepository.update(target.changeRole(newRole, clock.instant())));
     }
 
     /**
@@ -141,7 +143,7 @@ public class MembershipService {
         if (target.getRole() == Role.ADMIN && !actor.getRole().allows(Permission.REMOVE_ADMIN)) {
             throw new InsufficientPermissionException();
         }
-        membershipRepository.update(target.remove(clock.instant()));
+        announce(membershipRepository.update(target.remove(clock.instant())));
     }
 
     /**
@@ -178,8 +180,8 @@ public class MembershipService {
         }
 
         Instant now = clock.instant();
-        Membership previousOwner = membershipRepository.update(owner.changeRole(Role.ADMIN, now));
-        Membership newOwner = membershipRepository.update(target.changeRole(Role.OWNER, now));
+        Membership previousOwner = announce(membershipRepository.update(owner.changeRole(Role.ADMIN, now)));
+        Membership newOwner = announce(membershipRepository.update(target.changeRole(Role.OWNER, now)));
         return new OwnershipTransferResult(newOwner, previousOwner);
     }
 
@@ -203,7 +205,16 @@ public class MembershipService {
             if (membership.getRole() == Role.OWNER) {
                 throw new IllegalStateException("Disabled user still owns organization " + membership.getOrganizationId());
             }
-            membershipRepository.update(membership.remove(now));
+            announce(membershipRepository.update(membership.remove(now)));
         }
+    }
+
+    /**
+     * Every membership write in this class goes through here, inside its transaction, so a membership never
+     * changes without its event and a rolled-back change never leaves one behind. No-op paths do not call it.
+     */
+    private Membership announce(Membership written) {
+        events.membershipChanged(written);
+        return written;
     }
 }
