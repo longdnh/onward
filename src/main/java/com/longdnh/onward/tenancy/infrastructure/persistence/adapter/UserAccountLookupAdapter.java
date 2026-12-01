@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.longdnh.onward.tenancy.application.port.UserAccountLookup;
 
 import java.util.List;
+import java.util.Optional;
 
 import jakarta.persistence.EntityManager;
 
@@ -44,5 +45,16 @@ public class UserAccountLookupAdapter implements UserAccountLookup {
                 .setParameter("id", userId)
                 .getResultList();
         return !status.isEmpty() && "ACTIVE".equals(status.get(0));
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Optional<String> emailOf(UUID userId) {
+        List<String> email = entityManager.createNativeQuery(
+                        "select email from users where id = :id", String.class)
+                .setParameter("id", userId)
+                .getResultList();
+        return email.stream().findFirst();
     }
 }
