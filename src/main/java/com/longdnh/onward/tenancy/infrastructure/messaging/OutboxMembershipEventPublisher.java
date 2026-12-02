@@ -18,6 +18,7 @@ import com.longdnh.onward.tenancy.domain.Membership;
 import com.longdnh.onward.tenancy.infrastructure.messaging.MembershipEventMessages.MembershipChanged;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -25,6 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
  * transaction (OutboxWriter requires one). The outbox publisher relays it to RabbitMQ after commit, at least
  * once; a rolled-back write leaves no message behind.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class OutboxMembershipEventPublisher implements MembershipEventPublisher {
@@ -64,5 +66,8 @@ public class OutboxMembershipEventPublisher implements MembershipEventPublisher 
                 MEMBERSHIP_CHANGED_KEY,
                 MEMBERSHIP_CHANGED_TYPE,
                 jsonMapper.writeValueAsString(payload)));
+        // Written, not yet committed: if the caller's transaction rolls back, this row never existed.
+        log.debug("Outbox row written: messageId={} type={} membership={} {} {} {}", messageId,
+                MEMBERSHIP_CHANGED_TYPE, membership.getId(), email, payload.role(), payload.status());
     }
 }

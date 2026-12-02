@@ -2,6 +2,7 @@ package com.longdnh.onward.outbox;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * One batch of the outbox, inside one database transaction: lock unpublished rows, publish them, wait for the
@@ -24,6 +26,7 @@ import jakarta.persistence.EntityManager;
  * fails before the mark, the transaction rolls back, nothing in the table changed, and the next poll sends the
  * batch again: that is the at-least-once guarantee, and why every consumer of these messages is idempotent.
  */
+@Slf4j
 @Component
 public class OutboxRelay {
 
@@ -76,6 +79,13 @@ public class OutboxRelay {
                 .setParameter("now", clock.instant())
                 .setParameter("ids", ids)
                 .executeUpdate();
+        if (log.isDebugEnabled()) {
+            Instant now = clock.instant();
+            for (Object[] row : rows) {
+                log.debug("Outbox message confirmed by broker: messageId={} routingKey={} {} ms after it was written",
+                        row[0], row[2], Duration.between((Instant) row[5], now).toMillis());
+            }
+        }
         return rows.size();
     }
 
