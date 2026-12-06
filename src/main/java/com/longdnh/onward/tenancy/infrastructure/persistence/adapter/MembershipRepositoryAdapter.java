@@ -1,5 +1,6 @@
 package com.longdnh.onward.tenancy.infrastructure.persistence.adapter;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,8 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.longdnh.onward.common.pagination.PageRequest;
 import com.longdnh.onward.common.pagination.PageResult;
+import com.longdnh.onward.tenancy.application.dto.MembershipSnapshot;
 import com.longdnh.onward.tenancy.application.port.MembershipRepository;
 import com.longdnh.onward.tenancy.domain.Membership;
+import com.longdnh.onward.tenancy.domain.Role;
 import com.longdnh.onward.tenancy.infrastructure.persistence.entities.MembershipEntity;
 
 import jakarta.persistence.EntityManager;
@@ -107,5 +110,44 @@ public class MembershipRepositoryAdapter implements MembershipRepository {
                 .stream()
                 .map(MembershipEntity::toDomain)
                 .toList();
+    }
+
+    /**
+     * Offset pagination, as decided for v1. Known limit, to be replaced by keyset pagination on (updated_at, id):
+     * a membership updated while a caller pages through moves to the end, which can shift an unchanged row
+     * into a page already read, so that row is missed until the next resync.
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public PageResult<MembershipSnapshot> findAllForSnapshot(PageRequest page) {
+        // Native SQL: the email lives in identity's users table, which has no JPA entity on this side.
+        // Reading it directly is the same single-database concession UserAccountLookupAdapter makes.
+        List<Object[]> rows = entityManager.createNativeQuery("""
+                        select m.id, m.organization_id, m.user_id, m.role, m.status, m.created_at, m.updated_at, u.email
+                        from memberships m
+                        join users u on u.id = m.user_id
+                        order by m.updated_at, m.id
+                        """)
+                .setFirstResult(page.offset())
+                .setMaxResults(page.size())
+                .getResultList();
+        List<MembershipSnapshot> items = rows.stream()
+                .map(row -> new MembershipSnapshot(
+                        new Membership(
+                                (UUID) row[0],
+                                (UUID) row[1],
+                                (UUID) row[2],
+                                Role.valueOf((String) row[3]),
+                                Membership.MembershipStatus.valueOf((String) row[4]),
+                                (Instant) row[5],
+                                (Instant) row[6]),
+                        (String) row[7]))
+                .toList();
+
+        long total = entityManager.createQuery("select count(m) from MembershipEntity m", Long.class)
+                .getSingleResult();
+
+        return PageResult.of(items, page, total);
     }
 }

@@ -19,6 +19,7 @@ import com.longdnh.onward.tenancy.application.exception.OrganizationNotFoundExce
 import com.longdnh.onward.tenancy.application.exception.OwnerProtectedException;
 import com.longdnh.onward.tenancy.application.exception.RoleNotAssignableException;
 import com.longdnh.onward.tenancy.application.exception.TargetUserUnavailableException;
+import com.longdnh.onward.tenancy.application.dto.MembershipSnapshot;
 import com.longdnh.onward.tenancy.application.dto.OwnershipTransferResult;
 import com.longdnh.onward.tenancy.application.port.MembershipEventPublisher;
 import com.longdnh.onward.tenancy.application.port.MembershipRepository;
@@ -52,6 +53,15 @@ public class MembershipService {
     public PageResult<Membership> list(UUID organizationId, UUID callerUserId, PageRequest page) {
         accessService.requirePermission(organizationId, callerUserId, Permission.LIST_MEMBERSHIPS);
         return membershipRepository.findByOrganizationId(organizationId, page);
+    }
+
+    /**
+     * For other services only (the internal snapshot endpoint): every membership of every organization.
+     * No caller or access check, because the caller is not a user; the endpoint authenticates the service.
+     */
+    @Transactional(readOnly = true)
+    public PageResult<MembershipSnapshot> snapshot(PageRequest page) {
+        return membershipRepository.findAllForSnapshot(page);
     }
 
     /**
