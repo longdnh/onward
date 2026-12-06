@@ -36,6 +36,17 @@ case "${1:-help}" in
   role)       call PATCH "/api/organizations/$(org)/memberships/$(mid_of "$2")/role" "{\"role\":\"$3\"}";;
   remove)     call DELETE "/api/organizations/$(org)/memberships/$(mid_of "$2")";;
   transfer)   call POST "/api/organizations/$(org)/memberships/ownership-transfer" "{\"membershipId\":\"$(mid_of "$2")\"}";;
+  snapshot)   # What the Incident service will call: the internal endpoint, with the internal token (no user login).
+              out=$(curl -s -w '\n%{http_code}' -H "Authorization: Bearer ${ONWARD_INTERNAL_TOKEN:-dev-internal-token}" \
+                "$API/internal/memberships?page=${2:-0}&size=${3:-100}")
+              code=${out##*$'\n'}; out=${out%$'\n'*}
+              [[ $code == 200 ]] || { echo "HTTP $code $out" >&2; exit 1; }
+              { echo "UPDATED AT|EMAIL|ROLE|STATUS|ORGANIZATION|MEMBERSHIP"
+                echo "$out" | grep -o '{"membershipId"[^}]*}' | sed -E \
+                  's/.*"membershipId":"([^"]*)".*"organizationId":"([^"]*)".*"email":"([^"]*)".*"role":"([^"]*)".*"status":"([^"]*)".*"updatedAt":"([^"]*)".*/\6|\3|\4|\5|\2|\1/'
+              } | column -t -s '|'
+              total=$(echo "$out" | sed -n 's/.*"totalElements":\([0-9]*\).*/\1/p')
+              echo; echo "page ${2:-0}, size ${3:-100}, tổng $total membership trên mọi org (gồm cả REMOVED)";;
   *) cat <<'USAGE'
 ./onward login <email> [password]      đăng nhập (mặc định password của user test)
 ./onward whoami                        đang là ai
@@ -46,5 +57,6 @@ case "${1:-help}" in
 ./onward role <email> <MEMBER|ADMIN>   đổi role
 ./onward remove <email>                remove thành viên
 ./onward transfer <email>              chuyển quyền OWNER
+./onward snapshot [page] [size]        gọi /internal/memberships bằng internal token, như Incident service sẽ gọi
 USAGE
 esac
