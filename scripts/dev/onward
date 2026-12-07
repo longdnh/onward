@@ -47,6 +47,13 @@ case "${1:-help}" in
               } | column -t -s '|'
               total=$(echo "$out" | sed -n 's/.*"totalElements":\([0-9]*\).*/\1/p')
               echo; echo "page ${2:-0}, size ${3:-100}, tổng $total membership trên mọi org (gồm cả REMOVED)";;
+  incident-members) # The Incident service's copy (read model), straight from its own database.
+              docker exec onward-postgres-incident psql -U postgres -d onward_incident -Atc \
+                "select to_char(updated_at,'YYYY-MM-DD HH24:MI:SS.US'), email, role, status, organization_id
+                 from organization_members order by updated_at" |
+                { echo "UPDATED AT (UTC)|EMAIL|ROLE|STATUS|ORGANIZATION"; cat; } | column -t -s '|'
+              echo; echo "$(docker exec onward-postgres-incident psql -U postgres -d onward_incident -Atc \
+                'select count(*) from organization_members') dòng trong organization_members của Incident";;
   *) cat <<'USAGE'
 ./onward login <email> [password]      đăng nhập (mặc định password của user test)
 ./onward whoami                        đang là ai
@@ -58,5 +65,6 @@ case "${1:-help}" in
 ./onward remove <email>                remove thành viên
 ./onward transfer <email>              chuyển quyền OWNER
 ./onward snapshot [page] [size]        gọi /internal/memberships bằng internal token, như Incident service sẽ gọi
+./onward incident-members              bản sao membership trong DB của Incident service (read model)
 USAGE
 esac
