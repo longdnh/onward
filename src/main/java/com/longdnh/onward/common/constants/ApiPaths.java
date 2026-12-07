@@ -21,6 +21,21 @@ public final class ApiPaths {
         }
     }
 
+    /**
+     * Service-to-service routes, outside the /api prefix on purpose: the gateway routes only /api/** and
+     * /.well-known/**, so nothing here is reachable from a client. Authenticated by the internal token
+     * (docs/en/incident-service.md, 4.2 and 8.4), never by a user token.
+     */
+    public static final class Internal {
+        public static final String BASE = "/internal";
+        public static final String PATTERN = BASE + "/**";
+
+        public static final String MEMBERSHIPS = BASE + "/memberships";
+
+        private Internal() {
+        }
+    }
+
     /** Public authentication and account self-service. */
     public static final class Auth {
         public static final String BASE = API + "/auth";

@@ -1,5 +1,6 @@
 package com.longdnh.onward.tenancy.application.port;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -17,4 +18,7 @@ public interface UserAccountLookup {
      * Lock order across the system: user, then organization — call this BEFORE locking the organization row.
      */
     boolean lockActiveUser(UUID userId);
+
+    /** The account's canonical email, whatever its status; empty only if no such account exists. */
+    Optional<String> emailOf(UUID userId);
 }

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Live view of the outbox table and the debug queue, refreshed every 0.5s. Ctrl+C to quit.
+# ✗ = waiting in the outbox (committed, not yet confirmed by RabbitMQ); ✓ = published.
+sql() { docker exec onward psql -U postgres -d donotgetleftbehind -Atc "$1" 2>/dev/null; }
+trap 'tput cnorm; exit' INT; tput civis; clear
+while true; do
+  rows=$(sql "select to_char(created_at at time zone 'Asia/Ho_Chi_Minh','HH24:MI:SS.MS'), payload->>'email', payload->>'role',
+                     payload->>'status', case when published_at is null then '✗ chờ' else '✓ đã gửi' end,
+                     coalesce(round(extract(epoch from published_at-created_at)*1000)::text||' ms','-'), left(id::text,13)
+              from (select * from outbox_messages order by created_at desc limit 12) t order by created_at")
+  pending=$(sql "select count(*) from outbox_messages where published_at is null")
+  q=$(curl -s -m 1 -u guest:guest http://localhost:15672/api/queues/%2F/debug.account-events | grep -o '"messages":[0-9]*' | head -1 | cut -d: -f2)
+  out=$( { echo "GHI LÚC|EMAIL|ROLE|STATUS|TRẠNG THÁI|TRỄ|MESSAGE ID"; echo "$rows"; } | column -t -s '|')
+  tput cup 0 0
+  printf 'OUTBOX (12 dòng mới nhất)   chờ gửi: %s   |   queue debug.account-events: %s message   |   %s\n\n%s\n' \
+    "${pending:-?}" "${q:-RabbitMQ không trả lời}" "$(date +%T)" "$out"
+  tput ed; sleep 0.5
+done

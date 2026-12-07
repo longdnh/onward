@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Plays the consumer: takes every message waiting in debug.account-events and prints it, one by one (they are
+# removed from the queue, like a real consumer acknowledging them). Creates the queue and its binding if missing.
+R="curl -s -u guest:guest -H content-type:application/json"; Q=http://localhost:15672/api
+$R -X PUT -d '{"durable":true}' $Q/queues/%2F/debug.account-events >/dev/null
+$R -X POST -d '{"routing_key":"membership.#"}' $Q/bindings/%2F/e/onward.account/q/debug.account-events >/dev/null
+n=0
+while :; do
+  m=$($R -X POST -d '{"count":1,"ackmode":"ack_requeue_false","encoding":"auto"}' $Q/queues/%2F/debug.account-events/get)
+  [ "$m" = "[]" ] || [ -z "$m" ] && break
+  n=$((n+1))
+  echo "── message $n ─────────────────────────────────────────"
+  echo "$m" | grep -oE '"(routing_key|message_id|type)":"[^"]*"' | sed 's/"//g; s/:/ = /; s/^/  /'
+  echo "  body:"
+  echo "$m" | sed 's/.*"payload":"\(.*\)","payload_encoding".*/\1/; s/\\"/"/g; s/^{//; s/}$//' | tr -d '"' | sed 's/, /\n/g' | sed 's/^/    /'
+done
+[ $n -eq 0 ] && echo "(queue đang trống)"

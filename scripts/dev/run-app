@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Starts the Account app (local profile). Prints only the lines about tenancy/outbox/messaging and errors;
+# the full log goes to build/app.log (tail -f build/app.log to see everything).
+cd "$(dirname "$0")/../.."
+mkdir -p build
+./gradlew bootRun --args='--spring.profiles.active=local' 2>&1 | tee build/app.log |
+  grep --line-buffered -E 'APPLICATION FAILED|already in use|Failed to configure|Started Onward|Declared RabbitMQ|outbox|Outbox|tenancy|ERROR|WARN|Exception'

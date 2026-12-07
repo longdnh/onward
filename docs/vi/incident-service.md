@@ -1,6 +1,6 @@
 # Kế hoạch Incident service
 
-Trạng thái: **draft, 2026-11-24**. Chưa có gì trong tài liệu này được hiện thực. Các quyết định còn mở ở mục 8 được chốt từng cái một, theo thứ tự, trước khi viết phần code liên quan, như đã làm với các bước Notification và gateway trong [kế hoạch phân rã](microservice-decomposition.md).
+Trạng thái: **kế hoạch đã thống nhất ngày 2026-11-26**; soạn thảo 2026-11-24. Chưa có gì trong tài liệu này được hiện thực. Chín quyết định còn mở ở mục 8 đã được chốt ngày 2026-11-26, đều theo khuyến nghị, theo cùng cách đã làm với các bước Notification và gateway trong [kế hoạch phân rã](microservice-decomposition.md).
 
 Tài liệu này thay thế miền Project/Task được nêu trong kế hoạch phân rã (mục 2 ở đó). Miền nghiệp vụ giờ là **quản lý incident (sự cố) và on-call (trực)** theo phong cách PagerDuty: các công cụ giám sát gửi alert (cảnh báo), alert trở thành incident, incident page (gọi) người đang on-call, page escalate (leo thang) cho đến khi có người acknowledge (xác nhận tiếp nhận), và một incident đã resolve kết thúc bằng một postmortem. Miền này được chọn thay cho project/task vì nó có các quy tắc thật (một state machine, timer, escalation, schedule), vì nó cho mọi hạ tầng đã lên kế hoạch một lý do để tồn tại (Notification, Kafka, Search, realtime), vì hệ thống có thể tự giám sát chính mình làm demo, và vì nó có các use case AI cụ thể, đánh giá được (mục 10).
 
@@ -379,11 +379,11 @@ Giữ mức hiện tại và thêm những gì các rủi ro mới cần: unit t
 
 Theo thứ tự này. Mỗi quyết định sẽ có một dòng "decided" kèm ngày, như trong kế hoạch phân rã.
 
-### 8.1 Incident service lấy role của người gọi từ đâu
+### 8.1 Incident service lấy role của người gọi từ đâu — đã chốt (2026-11-26): theo khuyến nghị
 
 Các phương án và cái giá ở mục 3. **Khuyến nghị: bản sao cục bộ nuôi bằng event qua một outbox.**
 
-### 8.2 Broker cho event membership và incident
+### 8.2 Broker cho event membership và incident — đã chốt (2026-11-26): theo khuyến nghị
 
 | Phương án | Ủng hộ | Phản đối |
 | --- | --- | --- |
@@ -392,15 +392,15 @@ Các phương án và cái giá ở mục 3. **Khuyến nghị: bản sao cục 
 
 **Khuyến nghị: RabbitMQ lúc này.** Kafka được dành cho luồng alert khi ingest trở thành bất đồng bộ và có nhiều consumer đọc nó (mục 10), nơi replay mới là nhu cầu thực sự. Chuyển event membership sau này chỉ thay đổi một producer và một consumer, và endpoint snapshot vẫn hữu ích làm công cụ đối soát.
 
-### 8.3 Bootstrap read model
+### 8.3 Bootstrap read model — đã chốt (2026-11-26): theo khuyến nghị
 
 Endpoint snapshot (4.2); hoặc kỷ luật vận hành (khởi động Incident service trước khi tạo bất kỳ tổ chức nào), cách này hỏng ngay lần đầu queue bị xóa hoặc database bị reset; hoặc Kafka (8.2). **Khuyến nghị: endpoint snapshot.** Nhỏ, là câu trả lời thẳng thắn cho "nếu consumer bỏ lỡ gì đó thì sao", dùng lại nguyên trạng nếu đổi broker.
 
-### 8.4 Bảo vệ endpoint nội bộ
+### 8.4 Bảo vệ endpoint nội bộ — đã chốt (2026-11-26): theo khuyến nghị
 
 Không được gateway định tuyến cộng với một bearer token tĩnh từ môi trường; hoặc token client-credentials do Account cấp, điều này biến Account thành authorization server cho các service và là một chủ đề riêng; hoặc chỉ dựa vào mạng, cách này không dạy được gì. **Khuyến nghị: token tĩnh**, ghi nhận là một lỗ hổng đã biết.
 
-### 8.5 Cơ chế timer cho escalation
+### 8.5 Cơ chế timer cho escalation — đã chốt (2026-11-26): theo khuyến nghị
 
 | Phương án | Ủng hộ | Phản đối |
 | --- | --- | --- |
@@ -410,19 +410,19 @@ Không được gateway định tuyến cộng với một bearer token tĩnh t�
 
 **Khuyến nghị: bảng và poller.** Quy tắc timer-kích-hoạt-phải-kiểm-tra-lại-trạng-thái cần có ở mọi phương án; bảng làm các timer đang chờ có thể xem và hủy được.
 
-### 8.6 Schedule override trong v1
+### 8.6 Schedule override trong v1 — đã chốt (2026-11-26): theo khuyến nghị
 
 Một override ("Bob trực thay Alice từ 18:00 thứ Sáu đến 09:00 thứ Hai") là một bảng thứ hai và một quy tắc ưu tiên trong hàm on-call. **Khuyến nghị: không đưa vào v1.** Thêm nó như một bước nhỏ riêng sau bước 7, khi hàm rotation đã được vận hành thử; không có gì trong các hợp đồng thay đổi.
 
-### 8.7 Xử lý ingest: đồng bộ bây giờ, bất đồng bộ sau
+### 8.7 Xử lý ingest: đồng bộ bây giờ, bất đồng bộ sau — đã chốt (2026-11-26): theo khuyến nghị
 
 v1 validate, lưu alert và cập nhật incident ngay trong request, giữ row lock của incident, và trả lời `202`. Dưới một cơn bão alert, việc này tuần tự hóa trên lock theo từng `dedupKey`, cũng chính là bảo đảm về tính đúng đắn; các key khác nhau không tranh chấp nhau. **Khuyến nghị: đồng bộ trong v1**, với hợp đồng `202` được giữ sẵn để việc chuyển sang "validate, publish lên Kafka, trả lời" (mục 10) không làm thay đổi client nào.
 
-### 8.8 Credential của page link
+### 8.8 Credential của page link — đã chốt (2026-11-26): theo khuyến nghị
 
 Một token ngẫu nhiên lưu ở dạng hash, có hiệu lực đến khi incident được resolve hoặc 24 giờ, dùng lại được (khuyến nghị); hoặc một JWT có chữ ký trong URL, cần một khóa ký trong Incident service và không thể thu hồi khi incident resolve; hoặc một token dùng một lần nghiêm ngặt, sẽ hỏng khi mail client prefetch link. **Khuyến nghị: token hash dùng lại được.** Acknowledge và resolve là idempotent, nên việc dùng lại không có tác dụng gì ngoài cú bấm đầu tiên.
 
-### 8.9 Lưu trữ integration key
+### 8.9 Lưu trữ integration key — đã chốt (2026-11-26): theo khuyến nghị
 
 Hash, hiển thị một lần khi tạo, thu hồi được (khuyến nghị, pattern đã dùng cho refresh token và one-time token); hoặc lưu dạng rõ để UI có thể hiển thị lại, cách một số sản phẩm làm và là thứ một database bị lộ sẽ phơi ra. **Khuyến nghị: hash.** Mất key nghĩa là tạo integration mới; công cụ giám sát được cấu hình lại, không gì khác thay đổi.
 

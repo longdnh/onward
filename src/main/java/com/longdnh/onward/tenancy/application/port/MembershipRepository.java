@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.longdnh.onward.common.pagination.PageRequest;
 import com.longdnh.onward.common.pagination.PageResult;
+import com.longdnh.onward.tenancy.application.dto.MembershipSnapshot;
 import com.longdnh.onward.tenancy.domain.Membership;
 
 public interface MembershipRepository {
@@ -43,4 +44,12 @@ public interface MembershipRepository {
 
     /** All ACTIVE memberships of one user across organizations. Must be called inside the caller's transaction. */
     List<Membership> findActiveByUserId(UUID userId);
+
+    /**
+     * Every membership of every organization, any status, with the member's email, ordered by (updatedAt, id).
+     * Not scoped by tenant on purpose: this is the snapshot another service loads to build its copy of all
+     * memberships (docs/en/incident-service.md, 4.2), never a client-facing listing.
+     * Must be called inside the caller's transaction.
+     */
+    PageResult<MembershipSnapshot> findAllForSnapshot(PageRequest page);
 }

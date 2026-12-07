@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Starts the Incident service (../onward-incident, port 8082) and its database container if needed.
+# Prints only startup, Flyway, membership read-model and error lines; the full log is onward-incident/build/app.log.
+set -e
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+INCIDENT="$ROOT/../onward-incident"
+docker compose -f "$ROOT/docker-compose.yaml" up -d postgres-incident >/dev/null
+cd "$INCIDENT"; mkdir -p build
+./gradlew bootRun 2>&1 | tee build/app.log |
+  grep --line-buffered -E 'APPLICATION FAILED|already in use|Failed to configure|Started Incident|Migrating|Successfully applied|membership|Membership|ERROR|WARN|Exception'

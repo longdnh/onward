@@ -13,6 +13,7 @@ import com.longdnh.onward.common.pagination.PageResult;
 import com.longdnh.onward.tenancy.application.dto.CreateOrganizationResult;
 import com.longdnh.onward.tenancy.application.dto.OrganizationSummary;
 import com.longdnh.onward.tenancy.application.exception.OrganizationNotFoundException;
+import com.longdnh.onward.tenancy.application.port.MembershipEventPublisher;
 import com.longdnh.onward.tenancy.application.port.MembershipRepository;
 import com.longdnh.onward.tenancy.application.port.OrganizationRepository;
 import com.longdnh.onward.tenancy.domain.Membership;
@@ -28,6 +29,7 @@ public class OrganizationService {
 
     private final OrganizationRepository organizationRepository;
     private final MembershipRepository membershipRepository;
+    private final MembershipEventPublisher events;
     private final OrganizationAccessService accessService;
     private final IdGenerator idGenerator;
     private final Clock clock;
@@ -46,9 +48,10 @@ public class OrganizationService {
                 now);
 
         // The membership references the organization, so the organization is inserted first.
-        return new CreateOrganizationResult(
-                organizationRepository.create(organization),
-                membershipRepository.create(ownerMembership));
+        Organization created = organizationRepository.create(organization);
+        Membership owner = membershipRepository.create(ownerMembership);
+        events.membershipChanged(owner);
+        return new CreateOrganizationResult(created, owner);
     }
 
     /** Any active member may read the profile; everyone else gets the same 404. */
